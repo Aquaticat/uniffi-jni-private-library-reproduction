@@ -1,0 +1,9 @@
+[workspace]
+members = ["api", "native", "generator"]
+resolver = "2"
+
+# Fix the release under test. Cargo.lock records the crates.io checksums.
+[workspace.dependencies]
+uniffi = { version = "=0.33.0", default-features = false }
+uniffi-bindgen-kotlin-jni = "=0.33.0"
+uniffi-bindgen-kotlin-jni-runtime = "=0.33.0"

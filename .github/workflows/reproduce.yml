@@ -1,0 +1,43 @@
+name: Test UniFFI JNI library loading
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6, fixed checkout code
+        with:
+          persist-credentials: false
+      - name: Verify Kotlin compiler and show tool versions
+        run: |
+          curl --fail --location --remote-name https://github.com/JetBrains/kotlin/releases/download/v2.5.0/kotlin-compiler-2.5.0.zip
+          echo 'eed3e0c994d7588d27f74e80c5623a97118006d78ed2c5bb756af97903815a27  kotlin-compiler-2.5.0.zip' | sha256sum --check
+          unzip -q kotlin-compiler-2.5.0.zip
+          echo "$PWD/kotlinc/bin" >> "$GITHUB_PATH"
+          kotlinc/bin/kotlinc -version
+          java --version
+          rustc --version
+      - name: Build the library and the unmodified release bindings
+        run: |
+          cargo build --locked --package greeting_native
+          cargo run --locked --package generator -- bindings src:greeting_native target/generated
+          kotlinc target/generated Main.kt -include-runtime -d target/demo.jar
+          grep -n 'System.loadLibrary' target/generated/uniffi/Uniffi.kt
+      - name: Verify the usual by-name load
+        run: java --enable-native-access=ALL-UNNAMED -Djava.library.path=target/debug -jar target/demo.jar
+      - name: Prepare a private copy outside the JVM search path
+        run: |
+          mkdir -p target/empty
+          cp target/debug/libgreeting_native.so target/private.so
+          cmp target/debug/libgreeting_native.so target/private.so
+      - name: Verify the proposed loader with the same native file
+        run: |
+          echo 'loader_function = "demo.loadPrivateCopy"' >> api/uniffi.toml
+          cargo --config 'patch.crates-io.uniffi-bindgen-kotlin-jni.git="https://github.com/Aquaticat/uniffi-rs"' \
+                --config 'patch.crates-io.uniffi-bindgen-kotlin-jni.rev="5e58bb004d0b8bf822142bc5d42d85568d8e268d"' \
+                run --package generator -- bindings src:greeting_native target/patched
+          kotlinc target/patched Main.kt -include-runtime -d target/patched.jar
+          java --enable-native-access=ALL-UNNAMED -Djava.library.path=target/empty -Dprivate.copy=target/private.so -jar target/patched.jar
+      - name: Call Rust through the release bindings after System.load
+        run: java --enable-native-access=ALL-UNNAMED -Djava.library.path=target/empty -Dprivate.copy=target/private.so -jar target/demo.jar

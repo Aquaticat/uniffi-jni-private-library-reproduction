@@ -1,0 +1,15 @@
+[package]
+name = "greeting_native"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+greeting = { path = "../api" }
+uniffi-bindgen-kotlin-jni-runtime.workspace = true
+
+[build-dependencies]
+uniffi-bindgen-kotlin-jni.workspace = true
